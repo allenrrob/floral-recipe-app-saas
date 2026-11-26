@@ -269,6 +269,19 @@ body {
         flex: 1 1 0;
         min-width: 0;
     }
+
+    .recipe-table-container {
+        flex: 1 1 0;
+        min-width: 0;
+        width: 100%;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    .recipe-table {
+        width: 100%;
+        min-width: 0;
+    }
 }
 
 .pricing-summary {
@@ -620,23 +633,28 @@ button,
         flex-direction: column;
 
         .recipe-image,
-        .table-responsive {
+        .table-responsive,
+        .recipe-table-container {
             width: 100%;
             max-width: 100%;
         }
 
-        .table-responsive .data-table {
+        .recipe-table-container {
+            overflow-x: visible;
+        }
+
+        .recipe-table {
             min-width: 0;
             table-layout: fixed;
         }
 
-        .data-table th:first-child,
-        .data-table td:first-child {
+        .recipe-table th:first-child,
+        .recipe-table td:first-child {
             overflow-wrap: anywhere;
         }
 
-        .data-table th:nth-child(2),
-        .data-table td:nth-child(2) {
+        .recipe-table th:nth-child(2),
+        .recipe-table td:nth-child(2) {
             width: 25%;
         }
     }

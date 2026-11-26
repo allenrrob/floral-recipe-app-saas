@@ -279,6 +279,17 @@ body {
   flex: 1 1 0;
   min-width: 0;
 }
+.recipe-layout .recipe-table-container {
+  flex: 1 1 0;
+  min-width: 0;
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.recipe-layout .recipe-table {
+  width: 100%;
+  min-width: 0;
+}
 
 .pricing-summary {
   display: flex;
@@ -548,20 +559,24 @@ button:hover,
     flex-direction: column;
   }
   .recipe-layout .recipe-image,
-  .recipe-layout .table-responsive {
+  .recipe-layout .table-responsive,
+  .recipe-layout .recipe-table-container {
     width: 100%;
     max-width: 100%;
   }
-  .recipe-layout .table-responsive .data-table {
+  .recipe-layout .recipe-table-container {
+    overflow-x: visible;
+  }
+  .recipe-layout .recipe-table {
     min-width: 0;
     table-layout: fixed;
   }
-  .recipe-layout .data-table th:first-child,
-  .recipe-layout .data-table td:first-child {
+  .recipe-layout .recipe-table th:first-child,
+  .recipe-layout .recipe-table td:first-child {
     overflow-wrap: anywhere;
   }
-  .recipe-layout .data-table th:nth-child(2),
-  .recipe-layout .data-table td:nth-child(2) {
+  .recipe-layout .recipe-table th:nth-child(2),
+  .recipe-layout .recipe-table td:nth-child(2) {
     width: 25%;
   }
   .recipe-add-form .recipe-ingredient-field,

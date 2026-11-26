@@ -18,8 +18,8 @@
     {% if product.image_url %}
     <div class="recipe-image"><img src="{{ product.image_url }}" alt="{{ product.name }}"></div>
     {% endif %}
-    <div class="table-responsive">
-        <table class="data-table">
+    <div class="recipe-table-container">
+        <table class="data-table recipe-table">
             <thead><tr><th colspan="2">Recipe</th></tr><tr><th>Ingredient</th><th>Quantity</th></tr></thead>
             <tbody>
                 {% for item in product.sorted_recipe_items %}

@@ -85,10 +85,11 @@ class SaaSTestCase(unittest.TestCase):
         self.assertIn(b"ingredient-edit-form", response.data)
         self.assertIn(b"Download Excel Template", response.data)
         self.assertIn(b"aria-controls=\"primary-navigation\"", response.data)
+        self.assertIn(b"main.css?v=2", response.data)
         css = self.client.get("/static/css/main.css")
         self.assertIn(b"grid-column-end: -1", css.get_data())
         self.assertIn(b".navbar .nav-links.is-open", css.get_data())
-        self.assertIn(b".recipe-layout .table-responsive .data-table", css.get_data())
+        self.assertIn(b".recipe-layout .recipe-table", css.get_data())
         self.assertIn(b"min-width: 0", css.get_data())
         css.close()
 
@@ -99,6 +100,15 @@ class SaaSTestCase(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 302)
         self.assertEqual(response.location, "/billing/status")
+
+    def test_mobile_connection_change_does_not_log_out_user(self):
+        self.create_account(self.client, "mobile@example.test", "Mobile Studio")
+        self.client.environ_base["REMOTE_ADDR"] = "203.0.113.25"
+
+        response = self.client.get("/recipes")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"No recipes are available yet.", response.data)
 
     def test_unpaid_workspace_is_redirected_to_billing(self):
         response = self.client.post(
@@ -277,6 +287,7 @@ class SaaSTestCase(unittest.TestCase):
 
         response = invited_client.get("/recipes")
         self.assertEqual(response.status_code, 200)
+        self.assertIn(b'class="data-table recipe-table"', response.data)
         self.assertIn(b"Confidential Rose", response.data)
         self.assertNotIn(b"View HTML Code", response.data)
         self.assertNotIn(b"Raw Wholesale Cost", response.data)
