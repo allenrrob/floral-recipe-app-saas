@@ -37,7 +37,8 @@
 
 <details class="creation-drawer">
     <summary class="btn-secondary">Import Ingredients from Excel</summary>
-    <p>Use an .xlsx file with Name, Category, Package Cost, and Quantity per Package columns. Existing ingredient names are skipped.</p>
+    <p>Use an .xlsx file with Name, Category, Package Cost, and Quantity per Package columns. Vendor is optional. Existing ingredient names are skipped.</p>
+    <p><a class="btn-secondary" href="{{ url_for('spreadsheets.ingredient_import_template') }}">Download Excel Template</a></p>
     <form method="POST" action="{{ url_for('spreadsheets.import_ingredients') }}" enctype="multipart/form-data" class="form-inline">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <input type="file" name="file" accept=".xlsx" required>

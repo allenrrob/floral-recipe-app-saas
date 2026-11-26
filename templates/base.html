@@ -12,7 +12,18 @@
         <div class="logo">
             <a href="{{ url_for('pages.index') }}">Floral Recipe App</a>
         </div>
-        <nav class="nav-links">
+        <button
+            type="button"
+            class="nav-toggle"
+            aria-label="Open navigation menu"
+            aria-expanded="false"
+            aria-controls="primary-navigation"
+        >
+            <span></span>
+            <span></span>
+            <span></span>
+        </button>
+        <nav class="nav-links" id="primary-navigation">
             {% if current_user.is_authenticated %}
             {% if current_user.is_admin %}
             <a href="{{ url_for('pages.index') }}">Home</a>
@@ -55,6 +66,40 @@
     <script src="https://cdn.jsdelivr.net/npm/tom-select@2.2.2/dist/js/tom-select.complete.min.js"></script>
     <script>
       document.addEventListener("DOMContentLoaded", function() {
+        var navToggle = document.querySelector(".nav-toggle");
+        var primaryNavigation = document.getElementById("primary-navigation");
+        if (navToggle && primaryNavigation) {
+          function closeNavigation() {
+            primaryNavigation.classList.remove("is-open");
+            navToggle.setAttribute("aria-expanded", "false");
+            navToggle.setAttribute("aria-label", "Open navigation menu");
+          }
+
+          navToggle.addEventListener("click", function() {
+            var isOpen = navToggle.getAttribute("aria-expanded") === "true";
+            primaryNavigation.classList.toggle("is-open", !isOpen);
+            navToggle.setAttribute("aria-expanded", String(!isOpen));
+            navToggle.setAttribute(
+              "aria-label",
+              isOpen ? "Open navigation menu" : "Close navigation menu"
+            );
+          });
+
+          primaryNavigation.querySelectorAll("a").forEach(function(link) {
+            link.addEventListener("click", closeNavigation);
+          });
+
+          document.addEventListener("keydown", function(event) {
+            if (
+              event.key === "Escape"
+              && navToggle.getAttribute("aria-expanded") === "true"
+            ) {
+              closeNavigation();
+              navToggle.focus();
+            }
+          });
+        }
+
         document.querySelectorAll('.searchable-select').forEach(function(el) {
           if (!el.tomselect) {
             new TomSelect(el, {

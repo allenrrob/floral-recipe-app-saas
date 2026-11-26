@@ -132,14 +132,14 @@ def export_table(table_name):
         ).order_by(models.Product.name.asc()).all()
         _add_sheet(workbook, "Margins", [
             "Product", "Code", "Raw Wholesale Cost", "Design Fee",
-            "Suggested Retail Price", "Margin %",
+            "Actual Price", "Margin %",
         ], [
             [
                 product.name,
                 product.product_code,
                 product.raw_wholesale_cost,
                 product.design_fee,
-                product.suggested_retail_price,
+                product.actual_price,
                 product.profit_margin_percentage,
             ]
             for product in products
@@ -148,6 +148,15 @@ def export_table(table_name):
         abort(404)
 
     return _workbook_response(workbook, f"{table_name}.xlsx")
+
+
+@spreadsheets_bp.route("/exports/templates/ingredients")
+def ingredient_import_template():
+    workbook = Workbook()
+    _add_sheet(workbook, "Ingredients", [
+        "Name", "Category", "Vendor", "Package Cost", "Quantity per Package",
+    ], [])
+    return _workbook_response(workbook, "ingredients-template.xlsx")
 
 
 @spreadsheets_bp.route("/exports/vendors/<int:vendor_id>")

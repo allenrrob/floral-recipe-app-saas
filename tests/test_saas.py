@@ -83,8 +83,11 @@ class SaaSTestCase(unittest.TestCase):
         response = self.client.get("/ingredients")
         self.assertEqual(response.status_code, 200)
         self.assertIn(b"ingredient-edit-form", response.data)
+        self.assertIn(b"Download Excel Template", response.data)
+        self.assertIn(b"aria-controls=\"primary-navigation\"", response.data)
         css = self.client.get("/static/css/main.css")
         self.assertIn(b"grid-column-end: -1", css.get_data())
+        self.assertIn(b".navbar .nav-links.is-open", css.get_data())
         css.close()
 
         self.client.post("/logout")
@@ -388,7 +391,29 @@ class SaaSTestCase(unittest.TestCase):
             ).one()
             existing_ingredient.vendor_id = vendor.id
             vendor_id = vendor.id
+            design_type = models.DesignType.query.filter_by(
+                workspace_id=workspace_id
+            ).first()
+            db.session.add(models.Product(
+                workspace_id=workspace_id,
+                name="Actual Price Bouquet",
+                product_code="AP-01",
+                design_type_id=design_type.id,
+                actual_price=45,
+            ))
             db.session.commit()
+
+        template_response = self.client.get("/exports/templates/ingredients")
+        self.assertEqual(template_response.status_code, 200)
+        template_workbook = load_workbook(
+            BytesIO(template_response.data), read_only=True
+        )
+        self.assertEqual(
+            [cell.value for cell in template_workbook.active[1]],
+            ["Name", "Category", "Vendor", "Package Cost", "Quantity per Package"],
+        )
+        self.assertEqual(template_workbook.active.max_row, 1)
+        template_response.close()
 
         export_response = self.client.get("/exports/ingredients")
         self.assertEqual(export_response.status_code, 200)
@@ -413,8 +438,18 @@ class SaaSTestCase(unittest.TestCase):
 
         margins = self.client.get("/profit-margins")
         self.assertEqual(margins.status_code, 200)
+        self.assertIn(b"Actual Price", margins.data)
+        self.assertIn(b"$45.00", margins.data)
+        self.assertNotIn(b">SRP<", margins.data)
         self.assertNotIn(b"Total Wholesale Value", margins.data)
         self.assertNotIn(b"Total Retail Value", margins.data)
+
+        margins_export = self.client.get("/exports/margins")
+        self.assertEqual(margins_export.status_code, 200)
+        margins_workbook = load_workbook(BytesIO(margins_export.data), read_only=True)
+        self.assertEqual(margins_workbook.active["E1"].value, "Actual Price")
+        self.assertEqual(margins_workbook.active["E2"].value, 45)
+        margins_export.close()
         image_path.unlink(missing_ok=True)
 
     def test_signed_stripe_webhook_updates_subscription_idempotently(self):

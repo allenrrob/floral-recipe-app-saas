@@ -25,7 +25,7 @@
             <th><button type="button" class="sort-button" data-sort-type="text">Code</button></th>
             <th><button type="button" class="sort-button" data-sort-type="number">Raw Cost</button></th>
             <th><button type="button" class="sort-button" data-sort-type="number">Design Fee</button></th>
-            <th><button type="button" class="sort-button" data-sort-type="number">SRP</button></th>
+            <th><button type="button" class="sort-button" data-sort-type="number">Actual Price</button></th>
             <th><button type="button" class="sort-button" data-sort-type="number">Margin %</button></th>
         </tr>
     </thead>
@@ -36,7 +36,9 @@
             <td data-sort-value="{{ p.product_code }}">{{ p.product_code }}</td>
             <td data-sort-value="{{ p.raw_wholesale_cost }}">${{ "%.2f"|format(p.raw_wholesale_cost) }}</td>
             <td data-sort-value="{{ p.design_fee }}">${{ "%.2f"|format(p.design_fee) }}</td>
-            <td data-sort-value="{{ p.suggested_retail_price }}"><strong>${{ "%.2f"|format(p.suggested_retail_price) }}</strong></td>
+            <td data-sort-value="{{ p.actual_price if p.actual_price is not none else '' }}">
+                <strong>{% if p.actual_price is not none %}${{ "%.2f"|format(p.actual_price) }}{% else %}&mdash;{% endif %}</strong>
+            </td>
             <td data-sort-value="{{ p.profit_margin_percentage }}">{{ "%.1f"|format(p.profit_margin_percentage) }}%</td>
         </tr>
         {% else %}
