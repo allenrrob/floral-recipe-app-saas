@@ -256,6 +256,9 @@ class SaaSTestCase(unittest.TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertEqual(response.location, "/billing/status")
         self.assertEqual(invited_client.get("/ingredients").status_code, 200)
+        products_page = invited_client.get("/products")
+        self.assertEqual(products_page.status_code, 200)
+        self.assertIn(b"View HTML Code", products_page.data)
 
         response = invited_client.post(
             "/login",
@@ -270,7 +273,7 @@ class SaaSTestCase(unittest.TestCase):
         response = invited_client.get("/recipes")
         self.assertEqual(response.status_code, 200)
         self.assertIn(b"Confidential Rose", response.data)
-        self.assertIn(b"Download HTML", response.data)
+        self.assertNotIn(b"View HTML Code", response.data)
         self.assertNotIn(b"Raw Wholesale Cost", response.data)
         self.assertNotIn(b"Suggested Retail Price", response.data)
         self.assertEqual(invited_client.get("/ingredients").status_code, 403)

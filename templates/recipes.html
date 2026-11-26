@@ -13,10 +13,7 @@
 
 {% for product in products %}
 <section class="product-card">
-    <div class="recipe-header">
-        <h3>{{ product.name }} <span class="badge">{{ product.product_code }}</span></h3>
-        <button type="button" class="btn-secondary recipe-export-button">Download HTML</button>
-    </div>
+    <h3>{{ product.name }} <span class="badge">{{ product.product_code }}</span></h3>
     <div class="recipe-layout">
     {% if product.image_url %}
     <div class="recipe-image"><img src="{{ product.image_url }}" alt="{{ product.name }}"></div>
@@ -39,66 +36,4 @@
 <p>{% if search_query %}No recipes match that search.{% else %}No recipes are available yet.{% endif %}</p>
 {% endfor %}
 
-<script>
-document.querySelectorAll(".recipe-export-button").forEach(function(button) {
-    button.addEventListener("click", function() {
-        var card = button.closest(".product-card");
-        var sourceTable = card.querySelector(".data-table");
-        var exportDocument = document.implementation.createHTMLDocument("Recipe");
-        var charset = exportDocument.createElement("meta");
-        charset.setAttribute("charset", "utf-8");
-        exportDocument.head.appendChild(charset);
-
-        var style = exportDocument.createElement("style");
-        style.textContent = [
-            "body { font-family: Arial, sans-serif; }",
-            "table { border-collapse: collapse; width: 100%; max-width: 640px; }",
-            "th, td { border: 1px solid #ddd; padding: 8px; }",
-            "th { background: #f5f5f5; text-align: left; }"
-        ].join("\n");
-        exportDocument.head.appendChild(style);
-
-        var table = exportDocument.createElement("table");
-        var thead = exportDocument.createElement("thead");
-        var headerRow = exportDocument.createElement("tr");
-        ["Ingredient", "Qty"].forEach(function(label) {
-            var header = exportDocument.createElement("th");
-            header.textContent = label;
-            headerRow.appendChild(header);
-        });
-        thead.appendChild(headerRow);
-        table.appendChild(thead);
-
-        var tbody = exportDocument.createElement("tbody");
-        Array.from(sourceTable.tBodies[0].rows).forEach(function(sourceRow) {
-            if (sourceRow.cells.length !== 2) {
-                return;
-            }
-            var row = exportDocument.createElement("tr");
-            Array.from(sourceRow.cells).forEach(function(sourceCell) {
-                var cell = exportDocument.createElement("td");
-                cell.textContent = sourceCell.textContent.trim();
-                row.appendChild(cell);
-            });
-            tbody.appendChild(row);
-        });
-        table.appendChild(tbody);
-        exportDocument.body.appendChild(table);
-
-        var html = "<!DOCTYPE html>\n" + exportDocument.documentElement.outerHTML;
-        var blob = new Blob([html], { type: "text/html;charset=utf-8" });
-        var downloadUrl = URL.createObjectURL(blob);
-        var link = document.createElement("a");
-        var filename = card.querySelector("h3").textContent.trim()
-            .replace(/[^\w.-]+/g, "-")
-            .replace(/^-+|-+$/g, "");
-        link.href = downloadUrl;
-        link.download = (filename || "recipe") + ".html";
-        document.body.appendChild(link);
-        link.click();
-        link.remove();
-        URL.revokeObjectURL(downloadUrl);
-    });
-});
-</script>
 {% endblock %}

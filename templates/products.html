@@ -132,6 +132,7 @@
     </form> 
 
     <!-- Recipe Items Table -->
+    <p><button type="button" class="btn-secondary recipe-export-button">View HTML Code</button></p>
     <div class="table-responsive">
     <table class="data-table">
         <thead>
@@ -201,5 +202,76 @@
       formDiv.style.display = 'none';
     }
   }
+
+  document.querySelectorAll(".recipe-export-button").forEach(function(button) {
+    button.addEventListener("click", function() {
+      var codeWindow = window.open("", "_blank");
+      if (!codeWindow) {
+        window.alert("Please allow pop-ups to view the HTML code.");
+        return;
+      }
+
+      var sourceTable = button.closest(".product-card").querySelector(".data-table");
+      var exportDocument = document.implementation.createHTMLDocument("Recipe");
+      var charset = exportDocument.createElement("meta");
+      charset.setAttribute("charset", "utf-8");
+      exportDocument.head.appendChild(charset);
+
+      var style = exportDocument.createElement("style");
+      style.textContent = [
+        "body { font-family: Arial, sans-serif; }",
+        "table { border-collapse: collapse; width: 100%; max-width: 640px; }",
+        "th, td { border: 1px solid #ddd; padding: 8px; }",
+        "th { background: #f5f5f5; text-align: left; }"
+      ].join("\n");
+      exportDocument.head.appendChild(style);
+
+      var table = exportDocument.createElement("table");
+      var thead = exportDocument.createElement("thead");
+      var headerRow = exportDocument.createElement("tr");
+      ["Ingredient", "Qty"].forEach(function(label) {
+        var header = exportDocument.createElement("th");
+        header.textContent = label;
+        headerRow.appendChild(header);
+      });
+      thead.appendChild(headerRow);
+      table.appendChild(thead);
+
+      var tbody = exportDocument.createElement("tbody");
+      Array.from(sourceTable.tBodies[0].rows).forEach(function(sourceRow) {
+        if (sourceRow.cells.length !== 6) {
+          return;
+        }
+        var row = exportDocument.createElement("tr");
+        [0, 2].forEach(function(cellIndex) {
+          var cell = exportDocument.createElement("td");
+          cell.textContent = sourceRow.cells[cellIndex].textContent.trim();
+          row.appendChild(cell);
+        });
+        tbody.appendChild(row);
+      });
+      table.appendChild(tbody);
+      exportDocument.body.appendChild(table);
+
+      var html = "<!DOCTYPE html>\n" + exportDocument.documentElement.outerHTML;
+      var codeDocument = codeWindow.document;
+      codeDocument.title = "Recipe HTML Code";
+
+      var codeCharset = codeDocument.createElement("meta");
+      codeCharset.setAttribute("charset", "utf-8");
+      codeDocument.head.appendChild(codeCharset);
+
+      var codeStyle = codeDocument.createElement("style");
+      codeStyle.textContent = [
+        "body { margin: 1rem; }",
+        "pre { white-space: pre-wrap; overflow-wrap: anywhere; }"
+      ].join("\n");
+      codeDocument.head.appendChild(codeStyle);
+
+      var code = codeDocument.createElement("pre");
+      code.textContent = html;
+      codeDocument.body.appendChild(code);
+    });
+  });
 </script>
 {% endblock %}
