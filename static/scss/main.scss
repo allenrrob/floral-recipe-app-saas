@@ -624,6 +624,21 @@ button,
             width: 100%;
             max-width: 100%;
         }
+
+        .table-responsive .data-table {
+            min-width: 0;
+            table-layout: fixed;
+        }
+
+        .data-table th:first-child,
+        .data-table td:first-child {
+            overflow-wrap: anywhere;
+        }
+
+        .data-table th:nth-child(2),
+        .data-table td:nth-child(2) {
+            width: 25%;
+        }
     }
 
     .recipe-add-form {

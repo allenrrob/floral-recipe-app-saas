@@ -552,6 +552,18 @@ button:hover,
     width: 100%;
     max-width: 100%;
   }
+  .recipe-layout .table-responsive .data-table {
+    min-width: 0;
+    table-layout: fixed;
+  }
+  .recipe-layout .data-table th:first-child,
+  .recipe-layout .data-table td:first-child {
+    overflow-wrap: anywhere;
+  }
+  .recipe-layout .data-table th:nth-child(2),
+  .recipe-layout .data-table td:nth-child(2) {
+    width: 25%;
+  }
   .recipe-add-form .recipe-ingredient-field,
   .recipe-add-form .recipe-quantity {
     width: 100%;

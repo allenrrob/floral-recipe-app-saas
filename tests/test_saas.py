@@ -88,6 +88,8 @@ class SaaSTestCase(unittest.TestCase):
         css = self.client.get("/static/css/main.css")
         self.assertIn(b"grid-column-end: -1", css.get_data())
         self.assertIn(b".navbar .nav-links.is-open", css.get_data())
+        self.assertIn(b".recipe-layout .table-responsive .data-table", css.get_data())
+        self.assertIn(b"min-width: 0", css.get_data())
         css.close()
 
         self.client.post("/logout")
