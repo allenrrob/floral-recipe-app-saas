@@ -25,6 +25,17 @@
     </form>
 </details>
 
+<details class="creation-drawer">
+    <summary class="btn-secondary">Import Products from Excel</summary>
+    <p>Use the Products and Recipes sheets from the template. Product codes must be unique, Design Type and Ingredient names must match existing items, and recipe quantities must be positive.</p>
+    <p><a class="btn-secondary" href="{{ url_for('spreadsheets.product_import_template') }}">Download Excel Template</a></p>
+    <form method="POST" action="{{ url_for('spreadsheets.import_products') }}" enctype="multipart/form-data" class="form-inline">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="file" name="file" accept=".xlsx" required>
+        <button type="submit">Upload Excel</button>
+    </form>
+</details>
+
 <hr>
 <!-- Search Bar -->
 <div class="search-container">

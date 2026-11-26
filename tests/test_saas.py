@@ -110,6 +110,103 @@ class SaaSTestCase(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn(b"No recipes are available yet.", response.data)
 
+    def test_product_excel_import_template_and_atomic_recipe_import(self):
+        workspace_id = self.create_account(
+            self.client, "products-excel@example.test", "Product Excel Studio"
+        )
+        with self.app.app_context():
+            ingredient_type = models.IngredientType.query.filter_by(
+                workspace_id=workspace_id, name="Standard Flower"
+            ).one()
+            ingredient = models.Ingredient(
+                workspace_id=workspace_id,
+                name="Test Rose",
+                cost_per_pkg=30,
+                qty_per_pkg=10,
+                ingredient_type_id=ingredient_type.id,
+            )
+            db.session.add(ingredient)
+            db.session.commit()
+
+        products_page = self.client.get("/products")
+        self.assertIn(b"Import Products from Excel", products_page.data)
+        self.assertIn(b"Download Excel Template", products_page.data)
+
+        template_response = self.client.get("/exports/templates/products")
+        self.assertEqual(template_response.status_code, 200)
+        template = load_workbook(BytesIO(template_response.data), read_only=True)
+        self.assertEqual(template.sheetnames, ["Products", "Recipes"])
+        self.assertEqual(
+            [cell.value for cell in template["Products"][1]],
+            [
+                "Product", "Code", "Design Type", "Raw Wholesale Cost",
+                "Marked-Up Materials", "Design Fee", "Suggested Retail Price",
+                "Actual Price", "Margin %",
+            ],
+        )
+        self.assertEqual(
+            [cell.value for cell in template["Recipes"][1]],
+            ["Product", "Product Code", "Ingredient", "Quantity", "Photo URL"],
+        )
+        template_response.close()
+
+        workbook = Workbook()
+        products_sheet = workbook.active
+        products_sheet.title = "Products"
+        products_sheet.append([
+            "Product", "Code", "Design Type", "Actual Price",
+        ])
+        products_sheet.append([
+            "Imported Bouquet", "IMP-01", "Everyday Arrangement", 49.99,
+        ])
+        recipes_sheet = workbook.create_sheet("Recipes")
+        recipes_sheet.append([
+            "Product", "Product Code", "Ingredient", "Quantity",
+        ])
+        recipes_sheet.append([
+            "Imported Bouquet", "IMP-01", "Test Rose", 3,
+        ])
+        upload = BytesIO()
+        workbook.save(upload)
+        upload.seek(0)
+        response = self.client.post(
+            "/imports/products",
+            data={"file": (upload, "products.xlsx")},
+            content_type="multipart/form-data",
+        )
+        self.assertEqual(response.status_code, 302)
+        with self.app.app_context():
+            product = models.Product.query.filter_by(
+                workspace_id=workspace_id, product_code="IMP-01"
+            ).one()
+            self.assertEqual(product.actual_price, 49.99)
+            self.assertEqual(len(product.recipe_items), 1)
+            self.assertEqual(product.recipe_items[0].ingredient.name, "Test Rose")
+            self.assertEqual(product.recipe_items[0].quantity, 3)
+
+        invalid_workbook = Workbook()
+        invalid_products = invalid_workbook.active
+        invalid_products.title = "Products"
+        invalid_products.append(["Product", "Code", "Design Type"])
+        invalid_products.append([
+            "Should Not Import", "BAD-01", "Everyday Arrangement",
+        ])
+        invalid_recipes = invalid_workbook.create_sheet("Recipes")
+        invalid_recipes.append(["Product Code", "Ingredient", "Quantity"])
+        invalid_recipes.append(["BAD-01", "Missing Stem", 2])
+        invalid_upload = BytesIO()
+        invalid_workbook.save(invalid_upload)
+        invalid_upload.seek(0)
+        self.client.post(
+            "/imports/products",
+            data={"file": (invalid_upload, "invalid-products.xlsx")},
+            content_type="multipart/form-data",
+        )
+        with self.app.app_context():
+            self.assertIsNone(models.Product.query.filter_by(
+                workspace_id=workspace_id, product_code="BAD-01"
+            ).first())
+
     def test_unpaid_workspace_is_redirected_to_billing(self):
         response = self.client.post(
             "/signup",

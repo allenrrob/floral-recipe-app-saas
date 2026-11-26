@@ -159,6 +159,20 @@ def ingredient_import_template():
     return _workbook_response(workbook, "ingredients-template.xlsx")
 
 
+@spreadsheets_bp.route("/exports/templates/products")
+def product_import_template():
+    workbook = Workbook()
+    _add_sheet(workbook, "Products", [
+        "Product", "Code", "Design Type", "Raw Wholesale Cost",
+        "Marked-Up Materials", "Design Fee", "Suggested Retail Price",
+        "Actual Price", "Margin %",
+    ], [])
+    _add_sheet(workbook, "Recipes", [
+        "Product", "Product Code", "Ingredient", "Quantity", "Photo URL",
+    ], [])
+    return _workbook_response(workbook, "products-template.xlsx")
+
+
 @spreadsheets_bp.route("/exports/vendors/<int:vendor_id>")
 def export_vendor_report(vendor_id):
     vendor = models.Vendor.query.filter_by(
@@ -304,3 +318,202 @@ def import_ingredients():
             "success",
         )
     return redirect(url_for("ingredients.ingredients"))
+
+
+@spreadsheets_bp.route("/imports/products", methods=["POST"])
+def import_products():
+    uploaded_file = request.files.get("file")
+    if uploaded_file is None or not uploaded_file.filename:
+        abort(400, description="Choose an .xlsx file to import.")
+    if os.path.splitext(uploaded_file.filename)[1].lower() != ".xlsx":
+        abort(400, description="Product imports must be .xlsx files.")
+
+    contents = uploaded_file.stream.read(10 * 1024 * 1024 + 1)
+    if len(contents) > 10 * 1024 * 1024:
+        abort(413, description="Excel files must be 10 MB or smaller.")
+    try:
+        workbook = load_workbook(BytesIO(contents), read_only=True, data_only=True)
+    except (BadZipFile, InvalidFileException, ValueError):
+        abort(400, description="The selected file is not a valid Excel workbook.")
+
+    sheets = {sheet.title.strip().casefold(): sheet for sheet in workbook.worksheets}
+    products_sheet = sheets.get("products")
+    recipes_sheet = sheets.get("recipes")
+    if products_sheet is None or recipes_sheet is None:
+        workbook.close()
+        abort(
+            400,
+            description="The workbook must contain Products and Recipes sheets. Download the Products Excel template.",
+        )
+
+    def read_rows(sheet):
+        rows = sheet.iter_rows(values_only=True)
+        header_row = next(rows, ())
+        headers = {
+            str(value).strip().casefold(): index
+            for index, value in enumerate(header_row)
+            if value is not None
+        }
+        return headers, list(rows)
+
+    product_headers, product_rows = read_rows(products_sheet)
+    recipe_headers, recipe_rows = read_rows(recipes_sheet)
+    workbook.close()
+
+    required_product_headers = {"product", "code", "design type"}
+    required_recipe_headers = {"product code", "ingredient", "quantity"}
+    if not required_product_headers.issubset(product_headers):
+        abort(
+            400,
+            description="The Products sheet must include Product, Code, and Design Type headers. Download the Products Excel template.",
+        )
+    if not required_recipe_headers.issubset(recipe_headers):
+        abort(
+            400,
+            description="The Recipes sheet must include Product Code, Ingredient, and Quantity headers. Download the Products Excel template.",
+        )
+
+    workspace_id = current_user.workspace_id
+    design_types = {
+        item.name.casefold(): item.id
+        for item in models.DesignType.query.filter_by(workspace_id=workspace_id).all()
+    }
+    ingredients = {}
+    for ingredient in models.Ingredient.query.filter_by(
+        workspace_id=workspace_id
+    ).all():
+        ingredients.setdefault(ingredient.name.casefold(), []).append(ingredient.id)
+
+    existing_codes = {
+        code.casefold()
+        for (code,) in db.session.query(models.Product.product_code).filter_by(
+            workspace_id=workspace_id
+        ).all()
+    }
+    pending_products = {}
+    row_errors = []
+
+    def cell_value(row, headers, column):
+        index = headers.get(column)
+        return row[index] if index is not None and index < len(row) else None
+
+    for row_number, row in enumerate(product_rows, start=2):
+        if not row or all(value is None or str(value).strip() == "" for value in row):
+            continue
+        try:
+            name_value = cell_value(row, product_headers, "product")
+            code_value = cell_value(row, product_headers, "code")
+            design_value = cell_value(row, product_headers, "design type")
+            if not name_value or not str(name_value).strip():
+                raise ValueError("product name is required")
+            if not code_value or not str(code_value).strip():
+                raise ValueError("product code is required")
+            if not design_value or not str(design_value).strip():
+                raise ValueError("design type is required")
+
+            name = str(name_value).strip()
+            code = str(code_value).strip()
+            design_name = str(design_value).strip()
+            normalized_code = code.casefold()
+            if len(name) > 200:
+                raise ValueError("product name must be at most 200 characters")
+            if len(code) > 20:
+                raise ValueError("product code must be at most 20 characters")
+            if normalized_code in existing_codes or normalized_code in pending_products:
+                raise ValueError(f"product code '{code}' already exists")
+
+            design_type_id = design_types.get(design_name.casefold())
+            if design_type_id is None:
+                raise ValueError(f"design type '{design_name}' is not in this workspace")
+
+            actual_price_value = cell_value(row, product_headers, "actual price")
+            actual_price = None
+            if actual_price_value is not None and str(actual_price_value).strip():
+                actual_price = float(actual_price_value)
+                if not math.isfinite(actual_price) or actual_price < 0:
+                    raise ValueError("actual price must be a finite number at least zero")
+
+            pending_products[normalized_code] = {
+                "model": models.Product(
+                    workspace_id=workspace_id,
+                    name=name,
+                    product_code=code,
+                    design_type_id=design_type_id,
+                    actual_price=actual_price,
+                ),
+                "name": name,
+                "recipe_items": [],
+            }
+        except (IndexError, TypeError, ValueError) as error:
+            row_errors.append(f"Products row {row_number}: {error}")
+
+    for row_number, row in enumerate(recipe_rows, start=2):
+        if not row or all(value is None or str(value).strip() == "" for value in row):
+            continue
+        try:
+            code_value = cell_value(row, recipe_headers, "product code")
+            ingredient_value = cell_value(row, recipe_headers, "ingredient")
+            quantity_value = cell_value(row, recipe_headers, "quantity")
+            if not code_value or not str(code_value).strip():
+                raise ValueError("product code is required")
+            if not ingredient_value or not str(ingredient_value).strip():
+                raise ValueError("ingredient name is required")
+
+            code = str(code_value).strip()
+            product = pending_products.get(code.casefold())
+            if product is None:
+                raise ValueError(f"product code '{code}' is not in the Products sheet")
+
+            recipe_name_value = cell_value(row, recipe_headers, "product")
+            if (
+                recipe_name_value
+                and str(recipe_name_value).strip().casefold()
+                != product["name"].casefold()
+            ):
+                raise ValueError("product name does not match the Products sheet")
+
+            ingredient_name = str(ingredient_value).strip()
+            matching_ingredients = ingredients.get(ingredient_name.casefold(), [])
+            if not matching_ingredients:
+                raise ValueError(
+                    f"ingredient '{ingredient_name}' is not in this workspace"
+                )
+            if len(matching_ingredients) > 1:
+                raise ValueError(
+                    f"ingredient '{ingredient_name}' is ambiguous; use a unique ingredient name"
+                )
+
+            quantity = float(quantity_value)
+            if not math.isfinite(quantity) or quantity <= 0:
+                raise ValueError("quantity must be a finite number greater than zero")
+            product["recipe_items"].append(
+                models.ProductIngredient(
+                    workspace_id=workspace_id,
+                    ingredient_id=matching_ingredients[0],
+                    quantity=quantity,
+                )
+            )
+        except (IndexError, TypeError, ValueError) as error:
+            row_errors.append(f"Recipes row {row_number}: {error}")
+
+    if row_errors:
+        details = "; ".join(row_errors[:5])
+        if len(row_errors) > 5:
+            details += f"; and {len(row_errors) - 5} more row(s)"
+        flash(f"No products were imported. Fix these Excel errors: {details}", "error")
+    elif not pending_products:
+        flash("No products were found in the Products sheet.", "error")
+    else:
+        for product_data in pending_products.values():
+            product = product_data["model"]
+            db.session.add(product)
+            db.session.flush()
+            for recipe_item in product_data["recipe_items"]:
+                recipe_item.product_id = product.id
+                db.session.add(recipe_item)
+        db.session.commit()
+        flash(
+            f"Imported {len(pending_products)} product(s) and their recipe ingredients.",
+            "success",
+        )
+    return redirect(url_for("products.products"))
