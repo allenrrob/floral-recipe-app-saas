@@ -194,6 +194,143 @@ class SaaSTestCase(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 400)
 
+    def test_recipe_excel_import_updates_and_adds_ingredients_atomically(self):
+        workspace_id = self.create_account(
+            self.client, "recipes-excel@example.test", "Recipe Excel Studio"
+        )
+        with self.app.app_context():
+            ingredient_type = models.IngredientType.query.filter_by(
+                workspace_id=workspace_id, name="Standard Flower"
+            ).one()
+            design_type = models.DesignType.query.filter_by(
+                workspace_id=workspace_id
+            ).first()
+            rose = models.Ingredient(
+                workspace_id=workspace_id,
+                name="Rose",
+                cost_per_pkg=20,
+                qty_per_pkg=10,
+                ingredient_type_id=ingredient_type.id,
+            )
+            lily = models.Ingredient(
+                workspace_id=workspace_id,
+                name="Lily",
+                cost_per_pkg=15,
+                qty_per_pkg=10,
+                ingredient_type_id=ingredient_type.id,
+            )
+            carnation = models.Ingredient(
+                workspace_id=workspace_id,
+                name="Carnation",
+                cost_per_pkg=10,
+                qty_per_pkg=10,
+                ingredient_type_id=ingredient_type.id,
+            )
+            product = models.Product(
+                workspace_id=workspace_id,
+                name="Garden Bouquet",
+                product_code="GB-01",
+                design_type_id=design_type.id,
+            )
+            db.session.add_all([rose, lily, carnation, product])
+            db.session.flush()
+            db.session.add_all([
+                models.ProductIngredient(
+                    workspace_id=workspace_id,
+                    product_id=product.id,
+                    ingredient_id=rose.id,
+                    quantity=2,
+                ),
+                models.ProductIngredient(
+                    workspace_id=workspace_id,
+                    product_id=product.id,
+                    ingredient_id=carnation.id,
+                    quantity=4,
+                ),
+            ])
+            db.session.commit()
+
+        products_page = self.client.get("/products")
+        self.assertIn(b"Import Recipes from Excel", products_page.data)
+        self.assertIn(b"Product Name, Ingredient Name, and Ingredient Quantity", products_page.data)
+        template_response = self.client.get("/exports/templates/recipes")
+        self.assertEqual(template_response.status_code, 200)
+        template = load_workbook(BytesIO(template_response.data), read_only=True)
+        self.assertEqual(template.sheetnames, ["Recipes"])
+        self.assertEqual(
+            [cell.value for cell in template["Recipes"][1]],
+            ["Product Name", "Ingredient Name", "Ingredient Quantity"],
+        )
+        template_response.close()
+
+        workbook = Workbook()
+        sheet = workbook.active
+        sheet.append(["Product Name", "Ingredient Name", "Ingredient Quantity"])
+        sheet.append(["Garden Bouquet", "Rose", 5])
+        sheet.append(["Garden Bouquet", "Lily", 3])
+        upload = BytesIO()
+        workbook.save(upload)
+        upload.seek(0)
+        response = self.client.post(
+            "/imports/recipes",
+            data={"file": (upload, "recipes.xlsx")},
+            content_type="multipart/form-data",
+        )
+        self.assertEqual(response.status_code, 302)
+        with self.app.app_context():
+            product = models.Product.query.filter_by(
+                workspace_id=workspace_id, product_code="GB-01"
+            ).one()
+            recipe_quantities = {
+                item.ingredient.name: item.quantity for item in product.recipe_items
+            }
+            self.assertEqual(recipe_quantities, {
+                "Rose": 5,
+                "Lily": 3,
+                "Carnation": 4,
+            })
+
+        invalid_workbook = Workbook()
+        invalid_sheet = invalid_workbook.active
+        invalid_sheet.append([
+            "Product Name", "Ingredient Name", "Ingredient Quantity",
+        ])
+        invalid_sheet.append(["Garden Bouquet", "Rose", 1])
+        invalid_sheet.append(["Missing Product", "Lily", 2])
+        invalid_upload = BytesIO()
+        invalid_workbook.save(invalid_upload)
+        invalid_upload.seek(0)
+        response = self.client.post(
+            "/imports/recipes",
+            data={"file": (invalid_upload, "invalid-recipes.xlsx")},
+            content_type="multipart/form-data",
+        )
+        self.assertEqual(response.status_code, 302)
+        with self.app.app_context():
+            product = models.Product.query.filter_by(
+                workspace_id=workspace_id, product_code="GB-01"
+            ).one()
+            rose_item = next(
+                item for item in product.recipe_items
+                if item.ingredient.name == "Rose"
+            )
+            self.assertEqual(rose_item.quantity, 5)
+
+        extra_columns_workbook = Workbook()
+        extra_columns_sheet = extra_columns_workbook.active
+        extra_columns_sheet.append([
+            "Product Name", "Ingredient Name", "Ingredient Quantity", "Code",
+        ])
+        extra_columns_upload = BytesIO()
+        extra_columns_workbook.save(extra_columns_upload)
+        extra_columns_upload.seek(0)
+        response = self.client.post(
+            "/imports/recipes",
+            data={"file": (extra_columns_upload, "extra-columns.xlsx")},
+            content_type="multipart/form-data",
+        )
+        self.assertEqual(response.status_code, 400)
+
     def test_unpaid_workspace_is_redirected_to_billing(self):
         response = self.client.post(
             "/signup",

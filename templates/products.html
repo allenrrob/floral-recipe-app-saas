@@ -36,6 +36,17 @@
     </form>
 </details>
 
+<details class="creation-drawer">
+    <summary class="btn-secondary">Import Recipes from Excel</summary>
+    <p>Use the template columns: Product Name, Ingredient Name, and Ingredient Quantity. Matching ingredient quantities are updated, new ingredients are added, and other existing recipe ingredients are kept.</p>
+    <p><a class="btn-secondary" href="{{ url_for('spreadsheets.recipe_import_template') }}">Download Excel Template</a></p>
+    <form method="POST" action="{{ url_for('spreadsheets.import_recipes') }}" enctype="multipart/form-data" class="form-inline">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="file" name="file" accept=".xlsx" required>
+        <button type="submit">Upload Excel</button>
+    </form>
+</details>
+
 <hr>
 <!-- Search Bar -->
 <div class="search-container">

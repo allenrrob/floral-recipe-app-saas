@@ -168,6 +168,15 @@ def product_import_template():
     return _workbook_response(workbook, "products-template.xlsx")
 
 
+@spreadsheets_bp.route("/exports/templates/recipes")
+def recipe_import_template():
+    workbook = Workbook()
+    _add_sheet(workbook, "Recipes", [
+        "Product Name", "Ingredient Name", "Ingredient Quantity",
+    ], [])
+    return _workbook_response(workbook, "recipes-template.xlsx")
+
+
 @spreadsheets_bp.route("/exports/vendors/<int:vendor_id>")
 def export_vendor_report(vendor_id):
     vendor = models.Vendor.query.filter_by(
@@ -448,4 +457,153 @@ def import_products():
         db.session.add_all(pending_products.values())
         db.session.commit()
         flash(f"Imported {len(pending_products)} product(s).", "success")
+    return redirect(url_for("products.products"))
+
+
+@spreadsheets_bp.route("/imports/recipes", methods=["POST"])
+def import_recipes():
+    uploaded_file = request.files.get("file")
+    if uploaded_file is None or not uploaded_file.filename:
+        abort(400, description="Choose an .xlsx file to import.")
+    if os.path.splitext(uploaded_file.filename)[1].lower() != ".xlsx":
+        abort(400, description="Recipe imports must be .xlsx files.")
+
+    contents = uploaded_file.stream.read(10 * 1024 * 1024 + 1)
+    if len(contents) > 10 * 1024 * 1024:
+        abort(413, description="Excel files must be 10 MB or smaller.")
+    try:
+        workbook = load_workbook(BytesIO(contents), read_only=True, data_only=True)
+    except (BadZipFile, InvalidFileException, ValueError):
+        abort(400, description="The selected file is not a valid Excel workbook.")
+
+    sheet = workbook.active
+    rows = sheet.iter_rows(values_only=True)
+    header_row = next(rows, ())
+    normalized_headers = [
+        str(value).strip().casefold() if value is not None else None
+        for value in header_row
+    ]
+    while normalized_headers and normalized_headers[-1] is None:
+        normalized_headers.pop()
+    recipe_rows = list(rows)
+    workbook.close()
+
+    expected_headers = {
+        "product name", "ingredient name", "ingredient quantity",
+    }
+    if (
+        len(normalized_headers) != len(expected_headers)
+        or None in normalized_headers
+        or len(set(normalized_headers)) != len(expected_headers)
+        or set(normalized_headers) != expected_headers
+    ):
+        abort(
+            400,
+            description=(
+                "The first row must contain only Product Name, Ingredient Name, "
+                "and Ingredient Quantity columns. Download the Recipes Excel template."
+            ),
+        )
+    headers = {header: index for index, header in enumerate(normalized_headers)}
+
+    workspace_id = current_user.workspace_id
+    products = {}
+    for product in models.Product.query.filter_by(workspace_id=workspace_id).all():
+        products.setdefault(product.name.casefold(), []).append(product)
+    ingredients = {}
+    for ingredient in models.Ingredient.query.filter_by(
+        workspace_id=workspace_id
+    ).all():
+        ingredients.setdefault(ingredient.name.casefold(), []).append(ingredient)
+
+    quantity_updates = {}
+    row_errors = []
+    for row_number, row in enumerate(recipe_rows, start=2):
+        if not row or all(value is None or str(value).strip() == "" for value in row):
+            continue
+        try:
+            if any(value is not None and str(value).strip() for value in row[3:]):
+                raise ValueError("only the three template columns are supported")
+
+            product_value = row[headers["product name"]]
+            ingredient_value = row[headers["ingredient name"]]
+            quantity_value = row[headers["ingredient quantity"]]
+            if product_value is None or not str(product_value).strip():
+                raise ValueError("product name is required")
+            if ingredient_value is None or not str(ingredient_value).strip():
+                raise ValueError("ingredient name is required")
+
+            product_name = str(product_value).strip()
+            matching_products = products.get(product_name.casefold(), [])
+            if not matching_products:
+                raise ValueError(f"product '{product_name}' is not in this workspace")
+            if len(matching_products) > 1:
+                raise ValueError(
+                    f"product '{product_name}' is ambiguous; product names must be unique"
+                )
+
+            ingredient_name = str(ingredient_value).strip()
+            matching_ingredients = ingredients.get(ingredient_name.casefold(), [])
+            if not matching_ingredients:
+                raise ValueError(
+                    f"ingredient '{ingredient_name}' is not in this workspace"
+                )
+            if len(matching_ingredients) > 1:
+                raise ValueError(
+                    f"ingredient '{ingredient_name}' is ambiguous; ingredient names must be unique"
+                )
+
+            quantity = float(quantity_value)
+            if not math.isfinite(quantity) or quantity <= 0:
+                raise ValueError(
+                    "ingredient quantity must be a finite number greater than zero"
+                )
+
+            key = (matching_products[0].id, matching_ingredients[0].id)
+            if key in quantity_updates:
+                raise ValueError(
+                    f"duplicate row for '{product_name}' and '{ingredient_name}'"
+                )
+            quantity_updates[key] = quantity
+        except (IndexError, TypeError, ValueError) as error:
+            row_errors.append(f"Row {row_number}: {error}")
+
+    if row_errors:
+        details = "; ".join(row_errors[:5])
+        if len(row_errors) > 5:
+            details += f"; and {len(row_errors) - 5} more row(s)"
+        flash(f"No recipes were imported. Fix these Excel errors: {details}", "error")
+    elif not quantity_updates:
+        flash("No recipe rows were found in the Recipes sheet.", "error")
+    else:
+        product_ids = {product_id for product_id, _ in quantity_updates}
+        existing_items = models.ProductIngredient.query.filter(
+            models.ProductIngredient.workspace_id == workspace_id,
+            models.ProductIngredient.product_id.in_(product_ids),
+        ).all()
+        existing_by_pair = {}
+        for item in existing_items:
+            key = (item.product_id, item.ingredient_id)
+            existing_by_pair.setdefault(key, []).append(item)
+
+        for key, quantity in quantity_updates.items():
+            matching_items = existing_by_pair.get(key, [])
+            if matching_items:
+                matching_items[0].quantity = quantity
+                for duplicate in matching_items[1:]:
+                    db.session.delete(duplicate)
+            else:
+                product_id, ingredient_id = key
+                db.session.add(models.ProductIngredient(
+                    workspace_id=workspace_id,
+                    product_id=product_id,
+                    ingredient_id=ingredient_id,
+                    quantity=quantity,
+                ))
+        db.session.commit()
+        flash(
+            f"Imported {len(quantity_updates)} recipe ingredient row(s). "
+            "Matching quantities were updated; other recipe ingredients were kept.",
+            "success",
+        )
     return redirect(url_for("products.products"))
