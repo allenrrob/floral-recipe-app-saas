@@ -252,22 +252,22 @@ class SaaSTestCase(unittest.TestCase):
 
         products_page = self.client.get("/products")
         self.assertIn(b"Import Recipes from Excel", products_page.data)
-        self.assertIn(b"Product Name, Ingredient Name, and Ingredient Quantity", products_page.data)
+        self.assertIn(b"Product Code, Ingredient Name, and Ingredient Quantity", products_page.data)
         template_response = self.client.get("/exports/templates/recipes")
         self.assertEqual(template_response.status_code, 200)
         template = load_workbook(BytesIO(template_response.data), read_only=True)
         self.assertEqual(template.sheetnames, ["Recipes"])
         self.assertEqual(
             [cell.value for cell in template["Recipes"][1]],
-            ["Product Name", "Ingredient Name", "Ingredient Quantity"],
+            ["Product Code", "Ingredient Name", "Ingredient Quantity"],
         )
         template_response.close()
 
         workbook = Workbook()
         sheet = workbook.active
-        sheet.append(["Product Name", "Ingredient Name", "Ingredient Quantity"])
-        sheet.append(["Garden Bouquet", "Rose", 5])
-        sheet.append(["Garden Bouquet", "Lily", 3])
+        sheet.append(["Product Code", "Ingredient Name", "Ingredient Quantity"])
+        sheet.append(["GB-01", "Rose", 5])
+        sheet.append(["GB-01", "Lily", 3])
         upload = BytesIO()
         workbook.save(upload)
         upload.seek(0)
@@ -293,10 +293,10 @@ class SaaSTestCase(unittest.TestCase):
         invalid_workbook = Workbook()
         invalid_sheet = invalid_workbook.active
         invalid_sheet.append([
-            "Product Name", "Ingredient Name", "Ingredient Quantity",
+            "Product Code", "Ingredient Name", "Ingredient Quantity",
         ])
-        invalid_sheet.append(["Garden Bouquet", "Rose", 1])
-        invalid_sheet.append(["Missing Product", "Lily", 2])
+        invalid_sheet.append(["GB-01", "Rose", 1])
+        invalid_sheet.append(["MISSING-01", "Lily", 2])
         invalid_upload = BytesIO()
         invalid_workbook.save(invalid_upload)
         invalid_upload.seek(0)
@@ -319,7 +319,7 @@ class SaaSTestCase(unittest.TestCase):
         extra_columns_workbook = Workbook()
         extra_columns_sheet = extra_columns_workbook.active
         extra_columns_sheet.append([
-            "Product Name", "Ingredient Name", "Ingredient Quantity", "Code",
+            "Product Code", "Ingredient Name", "Ingredient Quantity", "Code",
         ])
         extra_columns_upload = BytesIO()
         extra_columns_workbook.save(extra_columns_upload)

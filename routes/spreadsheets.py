@@ -172,7 +172,7 @@ def product_import_template():
 def recipe_import_template():
     workbook = Workbook()
     _add_sheet(workbook, "Recipes", [
-        "Product Name", "Ingredient Name", "Ingredient Quantity",
+        "Product Code", "Ingredient Name", "Ingredient Quantity",
     ], [])
     return _workbook_response(workbook, "recipes-template.xlsx")
 
@@ -489,7 +489,7 @@ def import_recipes():
     workbook.close()
 
     expected_headers = {
-        "product name", "ingredient name", "ingredient quantity",
+        "product code", "ingredient name", "ingredient quantity",
     }
     if (
         len(normalized_headers) != len(expected_headers)
@@ -500,7 +500,7 @@ def import_recipes():
         abort(
             400,
             description=(
-                "The first row must contain only Product Name, Ingredient Name, "
+                "The first row must contain only Product Code, Ingredient Name, "
                 "and Ingredient Quantity columns. Download the Recipes Excel template."
             ),
         )
@@ -509,7 +509,7 @@ def import_recipes():
     workspace_id = current_user.workspace_id
     products = {}
     for product in models.Product.query.filter_by(workspace_id=workspace_id).all():
-        products.setdefault(product.name.casefold(), []).append(product)
+        products[product.product_code.casefold()] = product
     ingredients = {}
     for ingredient in models.Ingredient.query.filter_by(
         workspace_id=workspace_id
@@ -525,22 +525,18 @@ def import_recipes():
             if any(value is not None and str(value).strip() for value in row[3:]):
                 raise ValueError("only the three template columns are supported")
 
-            product_value = row[headers["product name"]]
+            product_value = row[headers["product code"]]
             ingredient_value = row[headers["ingredient name"]]
             quantity_value = row[headers["ingredient quantity"]]
             if product_value is None or not str(product_value).strip():
-                raise ValueError("product name is required")
+                raise ValueError("product code is required")
             if ingredient_value is None or not str(ingredient_value).strip():
                 raise ValueError("ingredient name is required")
 
-            product_name = str(product_value).strip()
-            matching_products = products.get(product_name.casefold(), [])
-            if not matching_products:
-                raise ValueError(f"product '{product_name}' is not in this workspace")
-            if len(matching_products) > 1:
-                raise ValueError(
-                    f"product '{product_name}' is ambiguous; product names must be unique"
-                )
+            product_code = str(product_value).strip()
+            product = products.get(product_code.casefold())
+            if product is None:
+                raise ValueError(f"product code '{product_code}' is not in this workspace")
 
             ingredient_name = str(ingredient_value).strip()
             matching_ingredients = ingredients.get(ingredient_name.casefold(), [])
@@ -559,10 +555,10 @@ def import_recipes():
                     "ingredient quantity must be a finite number greater than zero"
                 )
 
-            key = (matching_products[0].id, matching_ingredients[0].id)
+            key = (product.id, matching_ingredients[0].id)
             if key in quantity_updates:
                 raise ValueError(
-                    f"duplicate row for '{product_name}' and '{ingredient_name}'"
+                    f"duplicate row for product '{product_code}' and ingredient '{ingredient_name}'"
                 )
             quantity_updates[key] = quantity
         except (IndexError, TypeError, ValueError) as error:
