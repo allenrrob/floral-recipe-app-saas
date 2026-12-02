@@ -99,7 +99,10 @@ class SaaSTestCase(unittest.TestCase):
             data={"email": "owner@example.test", "password": "a-long-test-password"},
         )
         self.assertEqual(response.status_code, 302)
-        self.assertEqual(response.location, "/billing/status")
+        self.assertEqual(response.location, "/")
+        home_response = self.client.get(response.location)
+        self.assertEqual(home_response.status_code, 200)
+        self.assertIn(b"Floral Operations Dashboard", home_response.data)
 
     def test_mobile_connection_change_does_not_log_out_user(self):
         self.create_account(self.client, "mobile@example.test", "Mobile Studio")
@@ -490,7 +493,7 @@ class SaaSTestCase(unittest.TestCase):
             },
         )
         self.assertEqual(response.status_code, 302)
-        self.assertEqual(response.location, "/billing/status")
+        self.assertEqual(response.location, "/")
         self.assertEqual(invited_client.get("/ingredients").status_code, 200)
         products_page = invited_client.get("/products")
         self.assertEqual(products_page.status_code, 200)

@@ -14,7 +14,11 @@ auth_bp = Blueprint("auth", __name__)
 
 
 def _role_home(user):
-    return url_for("pages.recipes") if user.role == "user" else url_for("billing.status")
+    if user.role == "user":
+        return url_for("pages.recipes")
+    if user.workspace.subscription and user.workspace.subscription.is_active:
+        return url_for("pages.index")
+    return url_for("billing.status")
 
 
 @auth_bp.route("/team", methods=["GET", "POST"])
